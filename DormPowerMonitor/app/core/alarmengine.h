@@ -18,7 +18,9 @@ public:
     double tempLimit() const { return m_tempLimit; }
     int sustainedSec() const { return m_sustainedSec; }
 
-    void evaluate(const QString &roomId, const protocol::Telemetry &t, qint64 now);
+    // powerLimit / tempLimit 为该房间当前生效的阈值（全局默认或单间覆盖）。
+    void evaluate(const QString &roomId, const protocol::Telemetry &t, qint64 now,
+                  double powerLimit, double tempLimit);
 
 signals:
     void alarmRaised(const QString &roomId, const QString &type, const QString &level,

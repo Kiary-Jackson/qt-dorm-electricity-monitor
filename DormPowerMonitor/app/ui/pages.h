@@ -12,20 +12,23 @@ class QPushButton;
 class QSortFilterProxyModel;
 class QSpinBox;
 class QTableView;
+class TelemetryChart;
 
-// 总览看板：四张指标卡 + 曲线占位区。
+// 总览看板：四张指标卡 + 当日总功率实时曲线。
 class DashboardPage : public QWidget
 {
     Q_OBJECT
 public:
     explicit DashboardPage(QWidget *parent = nullptr);
     void setStats(int online, int total, double totalPower, double totalEnergy, int activeAlarms);
+    void appendPowerPoint(qint64 tsMs, double powerW);
 
 private:
     QLabel *m_online = nullptr;
     QLabel *m_power = nullptr;
     QLabel *m_energy = nullptr;
     QLabel *m_alarms = nullptr;
+    TelemetryChart *m_powerChart = nullptr;
 };
 
 // 实时监测：全部房间表格，支持楼栋筛选与“仅看异常”。
@@ -64,7 +67,9 @@ private:
     QLabel *m_title = nullptr;
     QLabel *m_state = nullptr;
     QLabel *m_values = nullptr;
-    QLabel *m_chartHint = nullptr;
+    TelemetryChart *m_powerChart = nullptr;
+    TelemetryChart *m_currentChart = nullptr;
+    TelemetryChart *m_tempChart = nullptr;
     QLabel *m_commandState = nullptr;
     QDoubleSpinBox *m_ratedPower = nullptr;
     QDoubleSpinBox *m_tempLimit = nullptr;

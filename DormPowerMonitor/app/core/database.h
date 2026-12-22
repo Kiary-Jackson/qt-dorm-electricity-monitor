@@ -1,8 +1,22 @@
 #pragma once
 
+#include <QPair>
 #include <QSqlDatabase>
 #include <QString>
+#include <QVector>
 #include "protocol.h"
+
+// 一条遥测历史记录（查询结果 DTO）。
+struct TelemetryRecord {
+    QString roomId;
+    qint64 ts = 0;
+    double voltage = 0.0;
+    double current = 0.0;
+    double power = 0.0;
+    double energyKwh = 0.0;
+    double temperature = 0.0;
+    double powerFactor = 0.0;
+};
 
 // SQLite 持久化封装。所有方法应在同一线程（当前为主线程）调用。
 class Database
@@ -34,6 +48,14 @@ public:
 
     // 导出最近 50000 条遥测为带 BOM 的 UTF-8 CSV。
     bool exportTelemetryCsv(const QString &filePath, QString *error = nullptr);
+
+    // 按房间（空表示全部）、时间范围查询遥测，按时间升序最多返回 limit 条。
+    QVector<TelemetryRecord> queryTelemetry(const QString &roomId, qint64 fromMs, qint64 toMs, int limit = 2000) const;
+    // 按小时统计区间内的用电量（kWh，由电能表读数差近似），返回 (小时 "00".."23", 电量)。
+    QVector<QPair<QString, double>> queryHourlyEnergy(const QString &roomId, qint64 fromMs, qint64 toMs) const;
+
+    QString setting(const QString &key, const QString &defaultValue = QString()) const;
+    bool setSetting(const QString &key, const QString &value);
 
     QString lastError() const { return m_lastError; }
 

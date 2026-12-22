@@ -31,6 +31,15 @@ public:
 
     void sendCommand(const QString &roomId, const QString &command, const QJsonObject &params = QJsonObject());
     void setRoomLimits(const QString &roomId, double ratedPower, double tempLimit);
+
+    double defaultPowerLimit() const;
+    double defaultTempLimit() const;
+    int sustainedSec() const;
+    // 修改全局默认规则并持久化；尚未单独修改过阈值的房间同步更新为新默认值。
+    void applyDefaultRules(double powerLimit, double tempLimit, int sustainedSec);
+
+    QVector<TelemetryRecord> queryTelemetry(const QString &roomId, qint64 fromMs, qint64 toMs, int limit = 2000);
+    QVector<QPair<QString, double>> queryHourlyEnergy(const QString &roomId, qint64 fromMs, qint64 toMs);
     void acknowledgeAlarm(qint64 alarmId, const QString &user, const QString &note);
     void closeAlarm(qint64 alarmId, const QString &user, const QString &note);
     bool exportTelemetryCsv(const QString &filePath, QString *error = nullptr);

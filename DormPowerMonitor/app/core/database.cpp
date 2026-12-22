@@ -275,6 +275,89 @@ bool Database::updateCommandLog(qint64 seq, const QString &status, qint64 ackAt,
     return true;
 }
 
+QVector<TelemetryRecord> Database::queryTelemetry(const QString &roomId, qint64 fromMs, qint64 toMs, int limit) const
+{
+    QVector<TelemetryRecord> result;
+    QString sql = QStringLiteral(
+        "SELECT room_id, ts, voltage, current, power, energy_kwh, temperature, power_factor "
+        "FROM telemetry WHERE ts >= ? AND ts <= ?");
+    if (!roomId.isEmpty())
+        sql += QStringLiteral(" AND room_id = ?");
+    sql += QStringLiteral(" ORDER BY ts ASC LIMIT ?");
+
+    QSqlQuery q(database());
+    q.prepare(sql);
+    q.addBindValue(fromMs);
+    q.addBindValue(toMs);
+    if (!roomId.isEmpty())
+        q.addBindValue(roomId);
+    q.addBindValue(limit);
+    if (!q.exec())
+        return result;
+    while (q.next()) {
+        TelemetryRecord r;
+        r.roomId = q.value(0).toString();
+        r.ts = q.value(1).toLongLong();
+        r.voltage = q.value(2).toDouble();
+        r.current = q.value(3).toDouble();
+        r.power = q.value(4).toDouble();
+        r.energyKwh = q.value(5).toDouble();
+        r.temperature = q.value(6).toDouble();
+        r.powerFactor = q.value(7).toDouble();
+        result.append(r);
+    }
+    return result;
+}
+
+QVector<QPair<QString, double>> Database::queryHourlyEnergy(const QString &roomId, qint64 fromMs, qint64 toMs) const
+{
+    QVector<QPair<QString, double>> result;
+    QString sql = QStringLiteral(
+        "SELECT strftime('%H', ts / 1000, 'unixepoch', 'localtime') AS h, "
+        "MAX(energy_kwh) - MIN(energy_kwh) AS e FROM telemetry WHERE ts >= ? AND ts <= ?");
+    if (!roomId.isEmpty())
+        sql += QStringLiteral(" AND room_id = ?");
+    sql += QStringLiteral(" GROUP BY h ORDER BY h");
+
+    QSqlQuery q(database());
+    q.prepare(sql);
+    q.addBindValue(fromMs);
+    q.addBindValue(toMs);
+    if (!roomId.isEmpty())
+        q.addBindValue(roomId);
+    if (!q.exec())
+        return result;
+    while (q.next()) {
+        const double energy = qMax(0.0, q.value(1).toDouble());
+        result.append(qMakePair(q.value(0).toString(), energy));
+    }
+    return result;
+}
+
+QString Database::setting(const QString &key, const QString &defaultValue) const
+{
+    QSqlQuery q(database());
+    q.prepare(QStringLiteral("SELECT value FROM app_setting WHERE key = ?"));
+    q.addBindValue(key);
+    if (q.exec() && q.next())
+        return q.value(0).toString();
+    return defaultValue;
+}
+
+bool Database::setSetting(const QString &key, const QString &value)
+{
+    QSqlQuery q(database());
+    q.prepare(QStringLiteral("INSERT INTO app_setting(key, value) VALUES(?, ?) "
+                             "ON CONFLICT(key) DO UPDATE SET value = excluded.value"));
+    q.addBindValue(key);
+    q.addBindValue(value);
+    if (!q.exec()) {
+        m_lastError = QStringLiteral("setSetting: ") + q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
 bool Database::exportTelemetryCsv(const QString &filePath, QString *error)
 {
     QSqlQuery q(database());

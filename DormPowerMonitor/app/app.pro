@@ -16,8 +16,12 @@ SOURCES += \
     $$PWD/model/roomtablemodel.cpp \
     $$PWD/model/alarmtablemodel.cpp \
     $$PWD/model/commlogmodel.cpp \
+    $$PWD/model/telemetrytablemodel.cpp \
     $$PWD/ui/mainwindow.cpp \
-    $$PWD/ui/pages.cpp
+    $$PWD/ui/pages.cpp \
+    $$PWD/ui/charts.cpp \
+    $$PWD/ui/historypage.cpp \
+    $$PWD/ui/settingspage.cpp
 
 HEADERS += \
     $$PWD/core/appcontroller.h \
@@ -27,5 +31,9 @@ HEADERS += \
     $$PWD/model/roomtablemodel.h \
     $$PWD/model/alarmtablemodel.h \
     $$PWD/model/commlogmodel.h \
+    $$PWD/model/telemetrytablemodel.h \
     $$PWD/ui/mainwindow.h \
-    $$PWD/ui/pages.h
+    $$PWD/ui/pages.h \
+    $$PWD/ui/charts.h \
+    $$PWD/ui/historypage.h \
+    $$PWD/ui/settingspage.h

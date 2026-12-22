@@ -1,7 +1,10 @@
 #include "pages.h"
 
+#include "charts.h"
+
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDoubleSpinBox>
 #include <QFrame>
 #include <QGridLayout>
@@ -92,16 +95,10 @@ DashboardPage::DashboardPage(QWidget *parent)
     cards->addWidget(makeCard(QStringLiteral("未关闭告警"), &m_alarms, this), 0, 3);
     lay->addLayout(cards);
 
-    QFrame *chart = new QFrame(this);
-    chart->setFrameShape(QFrame::StyledPanel);
-    chart->setMinimumHeight(320);
-    chart->setStyleSheet(QStringLiteral("QFrame{background:#f6f8fa;border:1px dashed #b6c2cf;border-radius:8px;}"));
-    QVBoxLayout *cl = new QVBoxLayout(chart);
-    QLabel *hint = new QLabel(QStringLiteral("当日总功率实时曲线\n（Qt Charts 实时曲线将在后续迭代接入）"), chart);
-    hint->setAlignment(Qt::AlignCenter);
-    hint->setStyleSheet(QStringLiteral("color:#57606a;font-size:14px;border:none;"));
-    cl->addWidget(hint);
-    lay->addWidget(chart, 1);
+    m_powerChart = new TelemetryChart(QStringLiteral("当日总功率实时曲线"), QStringLiteral("W"),
+                                      QColor(37, 99, 235), 180, 0, this);
+    m_powerChart->setMinimumHeight(260);
+    lay->addWidget(m_powerChart, 1);
 }
 
 void DashboardPage::setStats(int online, int total, double totalPower, double totalEnergy, int activeAlarms)
@@ -112,6 +109,11 @@ void DashboardPage::setStats(int online, int total, double totalPower, double to
     m_alarms->setText(QString::number(activeAlarms));
     m_alarms->setStyleSheet(activeAlarms > 0 ? QStringLiteral("color:#c8232c;font-size:26px;font-weight:600;")
                                              : QStringLiteral("color:#1f2328;font-size:26px;font-weight:600;"));
+}
+
+void DashboardPage::appendPowerPoint(qint64 tsMs, double powerW)
+{
+    m_powerChart->appendPoint(tsMs, powerW);
 }
 
 // ---------------- MonitorPage ----------------
@@ -196,11 +198,15 @@ RoomDetailPage::RoomDetailPage(QWidget *parent)
     vl->addWidget(m_values);
     lay->addWidget(valueCard);
 
-    m_chartHint = new QLabel(QStringLiteral("功率 / 电流 / 温度实时曲线（Qt Charts 将在后续迭代接入）"), this);
-    m_chartHint->setAlignment(Qt::AlignCenter);
-    m_chartHint->setMinimumHeight(180);
-    m_chartHint->setStyleSheet(QStringLiteral("background:#f6f8fa;border:1px dashed #b6c2cf;border-radius:8px;color:#57606a;"));
-    lay->addWidget(m_chartHint);
+    QHBoxLayout *chartsRow = new QHBoxLayout();
+    chartsRow->setSpacing(10);
+    m_powerChart = new TelemetryChart(QStringLiteral("功率"), QStringLiteral("W"), QColor(230, 126, 34), 120, 0, this);
+    m_currentChart = new TelemetryChart(QStringLiteral("电流"), QStringLiteral("A"), QColor(37, 99, 235), 120, 2, this);
+    m_tempChart = new TelemetryChart(QStringLiteral("线路温度"), QStringLiteral("℃"), QColor(200, 35, 44), 120, 1, this);
+    chartsRow->addWidget(m_powerChart, 1);
+    chartsRow->addWidget(m_currentChart, 1);
+    chartsRow->addWidget(m_tempChart, 1);
+    lay->addLayout(chartsRow);
 
     QHBoxLayout *middle = new QHBoxLayout();
 
@@ -287,6 +293,15 @@ void RoomDetailPage::showRoom(const RoomRow &r)
         m_roomId = r.roomId;
         m_ratedPower->setValue(r.ratedPower);
         m_tempLimit->setValue(r.tempLimit);
+        m_powerChart->clear();
+        m_currentChart->clear();
+        m_tempChart->clear();
+    }
+    if (r.online) {
+        const qint64 ts = r.lastSeen > 0 ? r.lastSeen : QDateTime::currentMSecsSinceEpoch();
+        m_powerChart->appendPoint(ts, r.power);
+        m_currentChart->appendPoint(ts, r.current);
+        m_tempChart->appendPoint(ts, r.temperature);
     }
     m_title->setText(QStringLiteral("房间 %1（%2）").arg(r.roomId, r.building));
 
@@ -319,6 +334,9 @@ void RoomDetailPage::clearRoom()
     m_title->setText(QStringLiteral("房间详情（未选择房间）"));
     m_state->setText(QStringLiteral("-"));
     m_values->setText(QStringLiteral("请从“实时监测”页面双击一个房间。"));
+    m_powerChart->clear();
+    m_currentChart->clear();
+    m_tempChart->clear();
 }
 
 void RoomDetailPage::setCommandState(const QString &state)

@@ -5,6 +5,7 @@
 #include <QMetaObject>
 #include <QThread>
 #include <QTimer>
+#include <cmath>
 
 #include "model/alarmtablemodel.h"
 #include "model/commlogmodel.h"
@@ -69,6 +70,15 @@ bool AppController::start(const QString &dbPath, quint16 port)
         emit serverStatusChanged(QStringLiteral("数据库打开失败：") + err);
         return false;
     }
+
+    // 载入上次保存的全局默认规则
+    const double powerLimit = m_db.setting(QStringLiteral("power_limit"),
+                                           QString::number(protocol::kDefaultPowerLimit)).toDouble();
+    const double tempLimit = m_db.setting(QStringLiteral("temp_limit"),
+                                          QString::number(protocol::kDefaultTempLimit)).toDouble();
+    const int sustained = m_db.setting(QStringLiteral("sustained_sec"),
+                                       QString::number(protocol::kDefaultSustainedSec)).toInt();
+    m_engine->setDefaults(powerLimit, tempLimit, qBound(1, sustained, 60));
 
     m_thread = new QThread(this);
     m_worker = new NetworkWorker(port);
@@ -141,7 +151,8 @@ void AppController::onRegisterReceived(const QString &gatewayId, const QStringLi
         parseRoomId(roomId, &building, &floor, &roomNo);
         if (!m_roomModel->contains(roomId)) {
             m_roomModel->upsertRoom(roomId, building, floor, roomNo);
-            m_db.upsertRoom(roomId, building, floor, roomNo);
+            m_roomModel->setLimits(roomId, m_engine->powerLimit(), m_engine->tempLimit());
+            m_db.upsertRoom(roomId, building, floor, roomNo, m_engine->powerLimit(), m_engine->tempLimit());
         }
         const RoomRow *r = m_roomModel->room(roomId);
         const qint64 ts = r ? qMax(r->lastSeen, now) : now;
@@ -160,7 +171,11 @@ void AppController::onTelemetry(const protocol::Telemetry &telemetry)
     m_db.insertTelemetry(telemetry);
     m_db.setRoomOnline(telemetry.deviceId, true, telemetry.timestamp);
     recoverAlarms(telemetry.deviceId, QStringLiteral("设备离线"));
-    m_engine->evaluate(telemetry.deviceId, telemetry, now);
+
+    const RoomRow *row = m_roomModel->room(telemetry.deviceId);
+    const double powerLimit = row ? row->ratedPower : m_engine->powerLimit();
+    const double tempLimit = row ? row->tempLimit : m_engine->tempLimit();
+    m_engine->evaluate(telemetry.deviceId, telemetry, now, powerLimit, tempLimit);
 }
 
 void AppController::onHeartbeatReceived(const QString &deviceId, qint64 timestamp, qint64 seq)
@@ -310,6 +325,53 @@ void AppController::setRoomLimits(const QString &roomId, double ratedPower, doub
 {
     m_roomModel->setLimits(roomId, ratedPower, tempLimit);
     m_db.updateRoomLimits(roomId, ratedPower, tempLimit);
+}
+
+double AppController::defaultPowerLimit() const
+{
+    return m_engine->powerLimit();
+}
+
+double AppController::defaultTempLimit() const
+{
+    return m_engine->tempLimit();
+}
+
+int AppController::sustainedSec() const
+{
+    return m_engine->sustainedSec();
+}
+
+void AppController::applyDefaultRules(double powerLimit, double tempLimit, int sustainedSec)
+{
+    const double oldPower = m_engine->powerLimit();
+    const double oldTemp = m_engine->tempLimit();
+    m_engine->setDefaults(powerLimit, tempLimit, sustainedSec);
+    m_db.setSetting(QStringLiteral("power_limit"), QString::number(powerLimit));
+    m_db.setSetting(QStringLiteral("temp_limit"), QString::number(tempLimit));
+    m_db.setSetting(QStringLiteral("sustained_sec"), QString::number(sustainedSec));
+
+    // 尚未单独修改过阈值的房间（仍等于旧默认值）同步为新默认值
+    const QStringList ids = m_roomModel->roomIds();
+    for (const QString &roomId : ids) {
+        const RoomRow *r = m_roomModel->room(roomId);
+        if (!r)
+            continue;
+        if (qAbs(r->ratedPower - oldPower) < 1e-6 && qAbs(r->tempLimit - oldTemp) < 1e-6) {
+            m_roomModel->setLimits(roomId, powerLimit, tempLimit);
+            m_db.updateRoomLimits(roomId, powerLimit, tempLimit);
+        }
+    }
+}
+
+QVector<TelemetryRecord> AppController::queryTelemetry(const QString &roomId, qint64 fromMs, qint64 toMs, int limit)
+{
+    return m_db.queryTelemetry(roomId, fromMs, toMs, limit);
+}
+
+QVector<QPair<QString, double>> AppController::queryHourlyEnergy(const QString &roomId, qint64 fromMs, qint64 toMs)
+{
+    return m_db.queryHourlyEnergy(roomId, fromMs, toMs);
 }
 
 void AppController::acknowledgeAlarm(qint64 alarmId, const QString &user, const QString &note)

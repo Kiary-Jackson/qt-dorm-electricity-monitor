@@ -1,7 +1,6 @@
 #include "mainwindow.h"
 
 #include <QDateTime>
-#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -17,10 +16,12 @@
 #include <QVBoxLayout>
 
 #include "core/appcontroller.h"
+#include "historypage.h"
 #include "model/alarmtablemodel.h"
 #include "model/commlogmodel.h"
 #include "model/roomtablemodel.h"
 #include "pages.h"
+#include "settingspage.h"
 
 MainWindow::MainWindow(AppController *controller, QWidget *parent)
     : QMainWindow(parent), m_ctl(controller)
@@ -53,14 +54,16 @@ MainWindow::MainWindow(AppController *controller, QWidget *parent)
     m_dashboard = new DashboardPage(m_stack);
     m_monitor = new MonitorPage(m_ctl->roomModel(), m_stack);
     m_detail = new RoomDetailPage(m_stack);
+    m_history = new HistoryPage(m_ctl, m_stack);
+    m_settings = new SettingsPage(m_ctl, m_stack);
 
     m_stack->addWidget(m_dashboard);         // 0
     m_stack->addWidget(m_monitor);           // 1
     m_stack->addWidget(m_detail);            // 2
     m_stack->addWidget(buildAlarmPage());    // 3
-    m_stack->addWidget(buildHistoryPage());  // 4
+    m_stack->addWidget(m_history);           // 4
     m_stack->addWidget(buildCommPage());     // 5
-    m_stack->addWidget(buildSettingsPage()); // 6
+    m_stack->addWidget(m_settings);          // 6
     root->addWidget(m_stack, 1);
     setCentralWidget(central);
 
@@ -75,7 +78,13 @@ MainWindow::MainWindow(AppController *controller, QWidget *parent)
     statusBar()->addPermanentWidget(m_clockLabel);
 
     // 导航
-    connect(m_nav, &QListWidget::currentRowChanged, m_stack, &QStackedWidget::setCurrentIndex);
+    connect(m_nav, &QListWidget::currentRowChanged, this, [this](int row) {
+        m_stack->setCurrentIndex(row);
+        if (row == 4 && m_history)
+            m_history->refreshRooms();
+        if (row == 6 && m_settings)
+            m_settings->reload();
+    });
     m_nav->setCurrentRow(0);
 
     // 页面信号
@@ -148,32 +157,6 @@ QWidget *MainWindow::buildAlarmPage()
     return page;
 }
 
-QWidget *MainWindow::buildHistoryPage()
-{
-    QWidget *page = new QWidget(this);
-    QVBoxLayout *lay = new QVBoxLayout(page);
-    lay->setContentsMargins(16, 16, 16, 16);
-    lay->setSpacing(10);
-
-    QLabel *heading = new QLabel(QStringLiteral("历史与统计"), page);
-    heading->setStyleSheet(QStringLiteral("font-size:18px;font-weight:600;"));
-    lay->addWidget(heading);
-
-    QLabel *hint = new QLabel(QStringLiteral(
-        "历史趋势曲线、分时用电柱状图与分页历史查询将在后续迭代接入 Qt Charts 和查询模型。\n"
-        "当前已支持将遥测历史导出为 CSV（UTF-8 带 BOM，可直接用 Excel 打开）。"), page);
-    hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color:#57606a;"));
-    lay->addWidget(hint);
-
-    QPushButton *exportBtn = new QPushButton(QStringLiteral("导出遥测 CSV…"), page);
-    exportBtn->setFixedWidth(180);
-    connect(exportBtn, &QPushButton::clicked, this, &MainWindow::onExportCsv);
-    lay->addWidget(exportBtn);
-    lay->addStretch(1);
-    return page;
-}
-
 QWidget *MainWindow::buildCommPage()
 {
     QWidget *page = new QWidget(this);
@@ -198,33 +181,6 @@ QWidget *MainWindow::buildCommPage()
     return page;
 }
 
-QWidget *MainWindow::buildSettingsPage()
-{
-    QWidget *page = new QWidget(this);
-    QVBoxLayout *lay = new QVBoxLayout(page);
-    lay->setContentsMargins(16, 16, 16, 16);
-    lay->setSpacing(10);
-
-    QLabel *heading = new QLabel(QStringLiteral("规则配置"), page);
-    heading->setStyleSheet(QStringLiteral("font-size:18px;font-weight:600;"));
-    lay->addWidget(heading);
-
-    QLabel *hint = new QLabel(QStringLiteral(
-        "当前默认规则：\n"
-        "  过功率阈值 %1 W，过温阈值 %2 ℃，违规电器持续判定 %3 s；\n"
-        "  心跳间隔 %4 ms，离线判定 %5 ms，命令应答超时 %6 ms。\n\n"
-        "默认阈值、峰平谷时段等配置界面将在后续迭代中完善并写入 app_setting 表；"
-        "单个房间的阈值可在“房间详情”页修改。")
-        .arg(protocol::kDefaultPowerLimit).arg(protocol::kDefaultTempLimit).arg(protocol::kDefaultSustainedSec)
-        .arg(protocol::kHeartbeatIntervalMs).arg(protocol::kOfflineTimeoutMs).arg(protocol::kCommandTimeoutMs),
-        page);
-    hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color:#57606a;line-height:150%;"));
-    lay->addWidget(hint);
-    lay->addStretch(1);
-    return page;
-}
-
 void MainWindow::onRoomActivated(const QString &roomId)
 {
     const RoomRow *r = m_ctl->roomModel()->room(roomId);
@@ -244,7 +200,9 @@ void MainWindow::refreshUi()
     const int total = rm->rowCount();
     const int openAlarms = am->openCount();
 
-    m_dashboard->setStats(online, total, rm->totalPower(), rm->totalEnergy(), openAlarms);
+    const double totalPower = rm->totalPower();
+    m_dashboard->setStats(online, total, totalPower, rm->totalEnergy(), openAlarms);
+    m_dashboard->appendPowerPoint(QDateTime::currentMSecsSinceEpoch(), totalPower);
     m_onlineLabel->setText(QStringLiteral("在线节点 %1/%2").arg(online).arg(total));
     m_alarmLabel->setText(QStringLiteral("未关闭告警 %1").arg(openAlarms));
     m_alarmLabel->setStyleSheet(openAlarms > 0 ? QStringLiteral("color:#c8232c;font-weight:600;") : QString());
@@ -292,18 +250,4 @@ void MainWindow::onCloseAlarm()
     if (!ok)
         return;
     m_ctl->closeAlarm(id, QStringLiteral("管理员"), note.trimmed());
-}
-
-void MainWindow::onExportCsv()
-{
-    const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出遥测数据"), QStringLiteral("telemetry_export.csv"),
-        QStringLiteral("CSV 文件 (*.csv)"));
-    if (path.isEmpty())
-        return;
-    QString err;
-    if (m_ctl->exportTelemetryCsv(path, &err))
-        QMessageBox::information(this, QStringLiteral("导出完成"), QStringLiteral("已导出到：\n") + path);
-    else
-        QMessageBox::warning(this, QStringLiteral("导出失败"), err);
 }
