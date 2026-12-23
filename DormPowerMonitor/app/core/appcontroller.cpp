@@ -21,11 +21,11 @@ qint64 nowMs()
 
 QString toDbStatus(const QString &status)
 {
-    if (status == QLatin1String("已确认"))
+    if (status == QStringLiteral("已确认"))
         return QStringLiteral("acknowledged");
-    if (status == QLatin1String("已恢复"))
+    if (status == QStringLiteral("已恢复"))
         return QStringLiteral("recovered");
-    if (status == QLatin1String("已关闭"))
+    if (status == QStringLiteral("已关闭"))
         return QStringLiteral("closed");
     return QStringLiteral("active");
 }

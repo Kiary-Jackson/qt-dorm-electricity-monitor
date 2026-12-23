@@ -54,11 +54,11 @@ QVariant AlarmTableModel::data(const QModelIndex &index, int role) const
     }
 
     if (role == Qt::ForegroundRole) {
-        if (a.status == QLatin1String("已恢复") || a.status == QLatin1String("已关闭"))
+        if (a.status == QStringLiteral("已恢复") || a.status == QStringLiteral("已关闭"))
             return QBrush(QColor(130, 130, 130));
-        if (a.level == QLatin1String("严重"))
+        if (a.level == QStringLiteral("严重"))
             return QBrush(QColor(200, 30, 30));
-        if (a.level == QLatin1String("警告"))
+        if (a.level == QStringLiteral("警告"))
             return QBrush(QColor(190, 110, 0));
         return QVariant();
     }
@@ -107,7 +107,7 @@ QList<qint64> AlarmTableModel::markRecovered(const QString &roomId, const QStrin
     QList<qint64> changed;
     for (int i = 0; i < m_rows.size(); ++i) {
         AlarmRow &a = m_rows[i];
-        if (a.roomId == roomId && a.type == type && a.status == QLatin1String("活跃")) {
+        if (a.roomId == roomId && a.type == type && a.status == QStringLiteral("活跃")) {
             a.status = QStringLiteral("已恢复");
             emit dataChanged(index(i, 0), index(i, ColCount - 1));
             changed << a.id;
@@ -122,7 +122,7 @@ bool AlarmTableModel::acknowledge(qint64 id, const QString &user, const QString 
         AlarmRow &a = m_rows[i];
         if (a.id != id)
             continue;
-        if (a.status == QLatin1String("已恢复") || a.status == QLatin1String("已关闭"))
+        if (a.status == QStringLiteral("已恢复") || a.status == QStringLiteral("已关闭"))
             return false;
         a.status = QStringLiteral("已确认");
         a.ackTime = now;
@@ -141,7 +141,7 @@ bool AlarmTableModel::closeAlarm(qint64 id, const QString &user, const QString &
         AlarmRow &a = m_rows[i];
         if (a.id != id)
             continue;
-        if (a.status == QLatin1String("已关闭"))
+        if (a.status == QStringLiteral("已关闭"))
             return false;
         a.status = QStringLiteral("已关闭");
         if (a.ackTime == 0)
@@ -168,7 +168,7 @@ int AlarmTableModel::openCount() const
 {
     int n = 0;
     for (const AlarmRow &a : m_rows)
-        if (a.status == QLatin1String("活跃") || a.status == QLatin1String("已确认"))
+        if (a.status == QStringLiteral("活跃") || a.status == QStringLiteral("已确认"))
             ++n;
     return n;
 }
@@ -177,7 +177,7 @@ int AlarmTableModel::activeCount() const
 {
     int n = 0;
     for (const AlarmRow &a : m_rows)
-        if (a.status == QLatin1String("活跃"))
+        if (a.status == QStringLiteral("活跃"))
             ++n;
     return n;
 }
