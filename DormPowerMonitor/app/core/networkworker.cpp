@@ -201,8 +201,10 @@ void NetworkWorker::processLine(QTcpSocket *socket, const QByteArray &line, cons
     }
 
     if (msg.msgType == QLatin1String("ack")) {
-        const QString status = msg.payload.value(QStringLiteral("status")).toString();
-        const QString err = msg.payload.value(QStringLiteral("err")).toString();
+        // 协议约定 status/err 位于报文顶层；同时兼容放在 payload 内的写法。
+        const QJsonObject ackObj = msg.raw.contains(QStringLiteral("status")) ? msg.raw : msg.payload;
+        const QString status = ackObj.value(QStringLiteral("status")).toString();
+        const QString err = ackObj.value(QStringLiteral("err")).toString();
         emit rawMessage(QStringLiteral("RX"), msg.deviceId, msg.msgType, msg.seq, true, text);
         emit ackReceived(msg.deviceId, msg.seq, status, err);
         return;
