@@ -53,6 +53,12 @@ void SimGateway::start()
     m_socket = new QTcpSocket(this);
     connect(m_socket, &QTcpSocket::connected, this, &SimGateway::onConnected);
     connect(m_socket, &QTcpSocket::disconnected, this, &SimGateway::onDisconnected);
+    connect(m_socket, &QAbstractSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
+        // 程序启动时 Qt 端可能尚未监听，连接被拒不会触发 disconnected，这里补上自动重试。
+        if (m_socket && m_socket->state() == QAbstractSocket::UnconnectedState && m_reconnectTimer
+            && !m_reconnectTimer->isActive())
+            m_reconnectTimer->start(m_reconnectDelayMs);
+    });
     connect(m_socket, &QTcpSocket::readyRead, this, &SimGateway::onReadyRead);
 
     m_tickTimer = new QTimer(this);

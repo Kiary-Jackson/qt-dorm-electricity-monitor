@@ -162,6 +162,9 @@ void HistoryPage::updateTariffTable(double valleyKwh, double flatKwh, double pea
 
 void HistoryPage::refreshRooms()
 {
+    // 每次进入历史页时把查询截止时间刷新为“当前”，避免默认结束时间停留在程序启动时刻。
+    m_fromEdit->setDateTime(QDateTime(QDate::currentDate(), QTime(0, 0)));
+    m_toEdit->setDateTime(QDateTime::currentDateTime());
     const QString current = m_roomBox->currentData().toString();
     m_roomBox->blockSignals(true);
     m_roomBox->clear();
