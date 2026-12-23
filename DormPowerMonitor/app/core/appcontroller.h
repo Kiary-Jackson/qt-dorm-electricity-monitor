@@ -40,6 +40,7 @@ public:
 
     QVector<TelemetryRecord> queryTelemetry(const QString &roomId, qint64 fromMs, qint64 toMs, int limit = 2000);
     QVector<QPair<QString, double>> queryHourlyEnergy(const QString &roomId, qint64 fromMs, qint64 toMs);
+    QVector<QPair<QString, double>> roomEnergyRanking(qint64 fromMs, qint64 toMs);
     void acknowledgeAlarm(qint64 alarmId, const QString &user, const QString &note);
     void closeAlarm(qint64 alarmId, const QString &user, const QString &note);
     bool exportTelemetryCsv(const QString &filePath, QString *error = nullptr);

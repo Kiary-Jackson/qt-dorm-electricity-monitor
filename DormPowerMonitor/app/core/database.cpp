@@ -334,6 +334,25 @@ QVector<QPair<QString, double>> Database::queryHourlyEnergy(const QString &roomI
     return result;
 }
 
+QVector<QPair<QString, double>> Database::queryRoomEnergyRanking(qint64 fromMs, qint64 toMs) const
+{
+    QVector<QPair<QString, double>> result;
+    QSqlQuery q(database());
+    q.prepare(QStringLiteral(
+        "SELECT room_id, MAX(energy_kwh) - MIN(energy_kwh) AS e "
+        "FROM telemetry WHERE ts >= ? AND ts <= ? "
+        "GROUP BY room_id ORDER BY e DESC, room_id ASC"));
+    q.addBindValue(fromMs);
+    q.addBindValue(toMs);
+    if (!q.exec())
+        return result;
+    while (q.next()) {
+        const double energy = qMax(0.0, q.value(1).toDouble());
+        result.append(qMakePair(q.value(0).toString(), energy));
+    }
+    return result;
+}
+
 QString Database::setting(const QString &key, const QString &defaultValue) const
 {
     QSqlQuery q(database());

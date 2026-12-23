@@ -374,6 +374,11 @@ QVector<QPair<QString, double>> AppController::queryHourlyEnergy(const QString &
     return m_db.queryHourlyEnergy(roomId, fromMs, toMs);
 }
 
+QVector<QPair<QString, double>> AppController::roomEnergyRanking(qint64 fromMs, qint64 toMs)
+{
+    return m_db.queryRoomEnergyRanking(fromMs, toMs);
+}
+
 void AppController::acknowledgeAlarm(qint64 alarmId, const QString &user, const QString &note)
 {
     const qint64 now = nowMs();

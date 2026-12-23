@@ -6,6 +6,7 @@ class AppController;
 class DashboardPage;
 class HistoryPage;
 class MonitorPage;
+class RankingPage;
 class RoomDetailPage;
 class SettingsPage;
 class QLabel;
@@ -37,6 +38,7 @@ private:
     MonitorPage *m_monitor = nullptr;
     RoomDetailPage *m_detail = nullptr;
     HistoryPage *m_history = nullptr;
+    RankingPage *m_ranking = nullptr;
     SettingsPage *m_settings = nullptr;
     QTableView *m_alarmView = nullptr;
     QTableView *m_commView = nullptr;

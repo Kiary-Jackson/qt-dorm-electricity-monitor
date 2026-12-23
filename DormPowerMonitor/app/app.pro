@@ -21,6 +21,7 @@ SOURCES += \
     $$PWD/ui/pages.cpp \
     $$PWD/ui/charts.cpp \
     $$PWD/ui/historypage.cpp \
+    $$PWD/ui/rankingpage.cpp \
     $$PWD/ui/settingspage.cpp
 
 HEADERS += \
@@ -36,4 +37,5 @@ HEADERS += \
     $$PWD/ui/pages.h \
     $$PWD/ui/charts.h \
     $$PWD/ui/historypage.h \
+    $$PWD/ui/rankingpage.h \
     $$PWD/ui/settingspage.h

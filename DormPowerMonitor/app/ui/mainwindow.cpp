@@ -21,6 +21,7 @@
 #include "model/commlogmodel.h"
 #include "model/roomtablemodel.h"
 #include "pages.h"
+#include "rankingpage.h"
 #include "settingspage.h"
 
 MainWindow::MainWindow(AppController *controller, QWidget *parent)
@@ -42,8 +43,8 @@ MainWindow::MainWindow(AppController *controller, QWidget *parent)
         "QListWidget::item:selected{background:#2563eb;color:#ffffff;}"));
     const QStringList navItems = {
         QStringLiteral("总览看板"), QStringLiteral("实时监测"), QStringLiteral("房间详情"),
-        QStringLiteral("告警中心"), QStringLiteral("历史与统计"), QStringLiteral("通信日志"),
-        QStringLiteral("规则配置")
+        QStringLiteral("告警中心"), QStringLiteral("历史与统计"), QStringLiteral("房间排行"),
+        QStringLiteral("通信日志"), QStringLiteral("规则配置")
     };
     m_nav->addItems(navItems);
     root->addWidget(m_nav);
@@ -55,6 +56,7 @@ MainWindow::MainWindow(AppController *controller, QWidget *parent)
     m_monitor = new MonitorPage(m_ctl->roomModel(), m_stack);
     m_detail = new RoomDetailPage(m_stack);
     m_history = new HistoryPage(m_ctl, m_stack);
+    m_ranking = new RankingPage(m_ctl, m_stack);
     m_settings = new SettingsPage(m_ctl, m_stack);
 
     m_stack->addWidget(m_dashboard);         // 0
@@ -62,8 +64,9 @@ MainWindow::MainWindow(AppController *controller, QWidget *parent)
     m_stack->addWidget(m_detail);            // 2
     m_stack->addWidget(buildAlarmPage());    // 3
     m_stack->addWidget(m_history);           // 4
-    m_stack->addWidget(buildCommPage());     // 5
-    m_stack->addWidget(m_settings);          // 6
+    m_stack->addWidget(m_ranking);           // 5
+    m_stack->addWidget(buildCommPage());     // 6
+    m_stack->addWidget(m_settings);          // 7
     root->addWidget(m_stack, 1);
     setCentralWidget(central);
 
@@ -82,13 +85,16 @@ MainWindow::MainWindow(AppController *controller, QWidget *parent)
         m_stack->setCurrentIndex(row);
         if (row == 4 && m_history)
             m_history->refreshRooms();
-        if (row == 6 && m_settings)
+        if (row == 5 && m_ranking)
+            m_ranking->refresh();
+        if (row == 7 && m_settings)
             m_settings->reload();
     });
     m_nav->setCurrentRow(0);
 
     // 页面信号
     connect(m_monitor, &MonitorPage::roomActivated, this, &MainWindow::onRoomActivated);
+    connect(m_ranking, &RankingPage::roomActivated, this, &MainWindow::onRoomActivated);
     connect(m_detail, &RoomDetailPage::sendCommandRequested, this,
             [this](const QString &roomId, const QString &command, const QJsonObject &params) {
                 m_ctl->sendCommand(roomId, command, params);

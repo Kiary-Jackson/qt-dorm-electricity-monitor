@@ -53,6 +53,8 @@ public:
     QVector<TelemetryRecord> queryTelemetry(const QString &roomId, qint64 fromMs, qint64 toMs, int limit = 2000) const;
     // 按小时统计区间内的用电量（kWh，由电能表读数差近似），返回 (小时 "00".."23", 电量)。
     QVector<QPair<QString, double>> queryHourlyEnergy(const QString &roomId, qint64 fromMs, qint64 toMs) const;
+    // 统计区间内各房间用电量（kWh，由电能表读数差近似），按电量降序返回 (room_id, 电量)。
+    QVector<QPair<QString, double>> queryRoomEnergyRanking(qint64 fromMs, qint64 toMs) const;
 
     QString setting(const QString &key, const QString &defaultValue = QString()) const;
     bool setSetting(const QString &key, const QString &value);
