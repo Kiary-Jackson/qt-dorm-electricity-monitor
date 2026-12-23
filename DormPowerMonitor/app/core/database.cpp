@@ -228,9 +228,10 @@ bool Database::updateAlarm(qint64 alarmId, const QString &status, qint64 ackTime
     q.prepare(QStringLiteral(
         "UPDATE alarm SET status=?, ack_time=?, ack_user=?, note=? WHERE id=?"));
     q.addBindValue(status);
+    // 模型中的空备注/空确认人可能是 null QString，直接绑定会变成 NULL 触发 NOT NULL 约束。
     q.addBindValue(ackTime);
-    q.addBindValue(ackUser);
-    q.addBindValue(note);
+    q.addBindValue(ackUser.isNull() ? QStringLiteral("") : ackUser);
+    q.addBindValue(note.isNull() ? QStringLiteral("") : note);
     q.addBindValue(alarmId);
     if (!q.exec()) {
         m_lastError = QStringLiteral("updateAlarm: ") + q.lastError().text();
@@ -266,7 +267,7 @@ bool Database::updateCommandLog(qint64 seq, const QString &status, qint64 ackAt,
     q.addBindValue(status);
     q.addBindValue(ackAt);
     q.addBindValue(retryCount);
-    q.addBindValue(err);
+    q.addBindValue(err.isNull() ? QStringLiteral("") : err);
     q.addBindValue(seq);
     if (!q.exec()) {
         m_lastError = QStringLiteral("updateCommandLog: ") + q.lastError().text();

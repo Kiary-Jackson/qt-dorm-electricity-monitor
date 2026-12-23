@@ -316,7 +316,7 @@ void AppController::onAckReceived(const QString &deviceId, qint64 seq, const QSt
 
     const bool ok = (status == QLatin1String("ok"));
     const QString state = ok ? QStringLiteral("成功") : QStringLiteral("失败：") + err;
-    m_db.updateCommandLog(seq, state, nowMs(), p.retries, ok ? QString() : err);
+    m_db.updateCommandLog(seq, state, nowMs(), p.retries, ok ? QStringLiteral("") : err);
     emit commandStateChanged(p.roomId, p.command, seq, state);
 }
 
