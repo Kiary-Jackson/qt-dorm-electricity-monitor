@@ -16,6 +16,7 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QTableView>
+#include <QTableWidget>
 #include <QVBoxLayout>
 #include <QValueAxis>
 
@@ -67,6 +68,22 @@ HistoryPage::HistoryPage(AppController *ctl, QWidget *parent)
     m_summary->setStyleSheet(QStringLiteral("color:#57606a;"));
     lay->addWidget(m_summary);
 
+    // 分时电价说明与峰平谷电费统计
+    m_tariffInfo = new QLabel(this);
+    m_tariffInfo->setWordWrap(true);
+    m_tariffInfo->setStyleSheet(QStringLiteral("color:#57606a;"));
+    lay->addWidget(m_tariffInfo);
+
+    m_tariffTable = new QTableWidget(3, 4, this);
+    m_tariffTable->setHorizontalHeaderLabels({QStringLiteral("时段"), QStringLiteral("电量(kWh)"),
+                                              QStringLiteral("电价(元/kWh)"), QStringLiteral("电费(元)")});
+    m_tariffTable->verticalHeader()->setVisible(false);
+    m_tariffTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_tariffTable->setSelectionMode(QAbstractItemView::NoSelection);
+    m_tariffTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    m_tariffTable->setFixedHeight(118);
+    lay->addWidget(m_tariffTable);
+
     // 图表区：左侧功率趋势曲线，右侧按小时用电柱状图
     QHBoxLayout *chartsRow = new QHBoxLayout();
     chartsRow->setSpacing(10);
@@ -101,6 +118,46 @@ HistoryPage::HistoryPage(AppController *ctl, QWidget *parent)
     connect(exportBtn, &QPushButton::clicked, this, &HistoryPage::onExportCsv);
 
     refreshRooms();
+    refreshTariffInfo();
+}
+
+void HistoryPage::refreshTariffInfo()
+{
+    const TariffConfig t = m_ctl->tariff();
+    auto fmtHour = [](int h) { return QStringLiteral("%1:00").arg(h, 2, 10, QLatin1Char('0')); };
+    m_tariffInfo->setText(QStringLiteral(
+        "当前分时电价：峰段 %1–%2 %3 元/kWh；平段（其余时段）%4 元/kWh；谷段 %5–%6 %7 元/kWh。"
+        "可在“规则配置”页修改。")
+        .arg(fmtHour(t.peakStart), fmtHour(t.peakEnd))
+        .arg(t.peakPrice, 0, 'f', 3)
+        .arg(t.flatPrice, 0, 'f', 3)
+        .arg(fmtHour(t.valleyStart), fmtHour(t.valleyEnd))
+        .arg(t.valleyPrice, 0, 'f', 3));
+    updateTariffTable(0.0, 0.0, 0.0);
+}
+
+void HistoryPage::updateTariffTable(double valleyKwh, double flatKwh, double peakKwh)
+{
+    const TariffConfig t = m_ctl->tariff();
+    const QString names[3] = {QStringLiteral("峰"), QStringLiteral("平"), QStringLiteral("谷")};
+    const double kwh[3] = {peakKwh, flatKwh, valleyKwh};
+    const double price[3] = {t.peakPrice, t.flatPrice, t.valleyPrice};
+    const QColor colors[3] = {QColor(200, 35, 44), QColor(37, 99, 235), QColor(26, 127, 55)};
+
+    auto makeItem = [](const QString &text, Qt::Alignment align) {
+        QTableWidgetItem *it = new QTableWidgetItem(text);
+        it->setTextAlignment(int(align | Qt::AlignVCenter));
+        return it;
+    };
+
+    for (int i = 0; i < 3; ++i) {
+        QTableWidgetItem *nameItem = makeItem(names[i], Qt::AlignCenter);
+        nameItem->setForeground(colors[i]);
+        m_tariffTable->setItem(i, 0, nameItem);
+        m_tariffTable->setItem(i, 1, makeItem(QString::number(kwh[i], 'f', 3), Qt::AlignRight));
+        m_tariffTable->setItem(i, 2, makeItem(QString::number(price[i], 'f', 3), Qt::AlignRight));
+        m_tariffTable->setItem(i, 3, makeItem(QString::number(kwh[i] * price[i], 'f', 3), Qt::AlignRight));
+    }
 }
 
 void HistoryPage::refreshRooms()
@@ -139,15 +196,35 @@ void HistoryPage::onQuery()
     const QVector<QPair<QString, double>> hourly = m_ctl->queryHourlyEnergy(roomId, from, to);
     updateBarChart(hourly);
 
+    // 按当前分时电价配置把每小时电量归入峰/平/谷并估算电费
+    const TariffConfig tariff = m_ctl->tariff();
     double totalEnergy = 0.0;
-    for (const auto &h : hourly)
+    double valleyKwh = 0.0;
+    double flatKwh = 0.0;
+    double peakKwh = 0.0;
+    for (const auto &h : hourly) {
+        const int hour = h.first.toInt();
         totalEnergy += h.second;
-    m_summary->setText(QStringLiteral("查询范围 %1 ~ %2，%3，共 %4 条遥测记录；按小时统计电量合计约 %5 kWh。")
+        const QString period = tariff.periodOfHour(hour);
+        if (period == QStringLiteral("峰"))
+            peakKwh += h.second;
+        else if (period == QStringLiteral("谷"))
+            valleyKwh += h.second;
+        else
+            flatKwh += h.second;
+    }
+    updateTariffTable(valleyKwh, flatKwh, peakKwh);
+    const double totalCost = valleyKwh * tariff.valleyPrice + flatKwh * tariff.flatPrice + peakKwh * tariff.peakPrice;
+
+    m_summary->setText(QStringLiteral(
+        "查询范围 %1 ~ %2，%3，共 %4 条遥测记录；按小时统计电量合计约 %5 kWh，"
+        "按当前分时电价估算电费约 %6 元。")
                            .arg(m_fromEdit->dateTime().toString(QStringLiteral("MM-dd HH:mm")),
                                 m_toEdit->dateTime().toString(QStringLiteral("MM-dd HH:mm")),
                                 roomId.isEmpty() ? QStringLiteral("全部房间") : roomId)
                            .arg(records.size())
-                           .arg(totalEnergy, 0, 'f', 3));
+                           .arg(totalEnergy, 0, 'f', 3)
+                           .arg(totalCost, 0, 'f', 2));
 }
 
 void HistoryPage::updateBarChart(const QVector<QPair<QString, double>> &hourly)

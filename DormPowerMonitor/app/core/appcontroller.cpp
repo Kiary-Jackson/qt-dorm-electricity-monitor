@@ -80,6 +80,18 @@ bool AppController::start(const QString &dbPath, quint16 port)
                                        QString::number(protocol::kDefaultSustainedSec)).toInt();
     m_engine->setDefaults(powerLimit, tempLimit, qBound(1, sustained, 60));
 
+    // 载入上次保存的分时电价配置
+    const TariffConfig def;
+    m_tariff.valleyStart = m_db.setting(QStringLiteral("tou_valley_start"), QString::number(def.valleyStart)).toInt();
+    m_tariff.valleyEnd = m_db.setting(QStringLiteral("tou_valley_end"), QString::number(def.valleyEnd)).toInt();
+    m_tariff.peakStart = m_db.setting(QStringLiteral("tou_peak_start"), QString::number(def.peakStart)).toInt();
+    m_tariff.peakEnd = m_db.setting(QStringLiteral("tou_peak_end"), QString::number(def.peakEnd)).toInt();
+    m_tariff.valleyPrice = m_db.setting(QStringLiteral("tou_price_valley"), QString::number(def.valleyPrice)).toDouble();
+    m_tariff.flatPrice = m_db.setting(QStringLiteral("tou_price_flat"), QString::number(def.flatPrice)).toDouble();
+    m_tariff.peakPrice = m_db.setting(QStringLiteral("tou_price_peak"), QString::number(def.peakPrice)).toDouble();
+    if (!m_tariff.validate())
+        m_tariff = def; // 数据库中数据异常时回退到默认配置
+
     m_thread = new QThread(this);
     m_worker = new NetworkWorker(port);
     m_worker->moveToThread(m_thread);
@@ -362,6 +374,21 @@ void AppController::applyDefaultRules(double powerLimit, double tempLimit, int s
             m_db.updateRoomLimits(roomId, powerLimit, tempLimit);
         }
     }
+}
+
+bool AppController::applyTariff(const TariffConfig &cfg, QString *error)
+{
+    if (!cfg.validate(error))
+        return false;
+    m_tariff = cfg;
+    m_db.setSetting(QStringLiteral("tou_valley_start"), QString::number(cfg.valleyStart));
+    m_db.setSetting(QStringLiteral("tou_valley_end"), QString::number(cfg.valleyEnd));
+    m_db.setSetting(QStringLiteral("tou_peak_start"), QString::number(cfg.peakStart));
+    m_db.setSetting(QStringLiteral("tou_peak_end"), QString::number(cfg.peakEnd));
+    m_db.setSetting(QStringLiteral("tou_price_valley"), QString::number(cfg.valleyPrice, 'f', 3));
+    m_db.setSetting(QStringLiteral("tou_price_flat"), QString::number(cfg.flatPrice, 'f', 3));
+    m_db.setSetting(QStringLiteral("tou_price_peak"), QString::number(cfg.peakPrice, 'f', 3));
+    return true;
 }
 
 QVector<TelemetryRecord> AppController::queryTelemetry(const QString &roomId, qint64 fromMs, qint64 toMs, int limit)

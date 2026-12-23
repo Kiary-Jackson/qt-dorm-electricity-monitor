@@ -83,8 +83,10 @@ MainWindow::MainWindow(AppController *controller, QWidget *parent)
     // 导航
     connect(m_nav, &QListWidget::currentRowChanged, this, [this](int row) {
         m_stack->setCurrentIndex(row);
-        if (row == 4 && m_history)
+        if (row == 4 && m_history) {
             m_history->refreshRooms();
+            m_history->refreshTariffInfo();
+        }
         if (row == 5 && m_ranking)
             m_ranking->refresh();
         if (row == 7 && m_settings)

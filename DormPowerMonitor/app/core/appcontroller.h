@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QStringList>
 #include "protocol.h"
+#include "tariff.h"
 #include "core/alarmengine.h"
 #include "core/database.h"
 
@@ -37,6 +38,10 @@ public:
     int sustainedSec() const;
     // 修改全局默认规则并持久化；尚未单独修改过阈值的房间同步更新为新默认值。
     void applyDefaultRules(double powerLimit, double tempLimit, int sustainedSec);
+
+    // 分时电价（峰平谷）规则：读取当前配置 / 保存并持久化到 app_setting。
+    TariffConfig tariff() const { return m_tariff; }
+    bool applyTariff(const TariffConfig &cfg, QString *error = nullptr);
 
     QVector<TelemetryRecord> queryTelemetry(const QString &roomId, qint64 fromMs, qint64 toMs, int limit = 2000);
     QVector<QPair<QString, double>> queryHourlyEnergy(const QString &roomId, qint64 fromMs, qint64 toMs);
@@ -90,6 +95,7 @@ private:
     NetworkWorker *m_worker = nullptr;
 
     QHash<QString, QStringList> m_gatewayRooms; // gateway_id -> 其下 device_id
+    TariffConfig m_tariff;
     QHash<qint64, PendingCommand> m_pending;
     qint64 m_nextSeq = 1;
 };
